@@ -8,7 +8,7 @@ jar="$sdk/platforms/android-35/android.jar"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 mkdir -p "$out/classes" "$out/dex" dist
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar" -d "$out/classes" src/org/tideline/player/*.java
+javac -encoding UTF-8 --release 8 -classpath "$jar" -d "$out/classes" src/org/tideline/player/*.java
 (cd "$out/classes" && jar cf "$out/classes.jar" .)
 "$bt/d8" --min-api 26 --lib "$jar" --output "$out/dex" "$out/classes.jar"
 "$bt/aapt2" link -o "$out/base.apk" --manifest AndroidManifest.xml -I "$jar" -A assets
