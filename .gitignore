@@ -1,0 +1,4 @@
+dist/
+assets/sample.wav
+*.jks
+*.pem

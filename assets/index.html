@@ -1,0 +1,50 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src https:; img-src data:; base-uri 'none'; form-action 'none'"><title>潮声音乐</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f1e8;color:#1b302c;font:16px/1.55 system-ui,sans-serif}main,footer>div{max-width:680px;margin:auto}main{padding:24px 18px 265px}h1{font-size:36px;letter-spacing:-2px;margin:0}h2{font-size:20px;margin:20px 0 8px}header{display:flex;align-items:center;gap:12px;margin-bottom:18px}.disc{height:53px;width:53px;border-radius:50%;background:radial-gradient(circle,#eee0b6 0 7%,#ed8764 8% 25%,transparent 26%),repeating-radial-gradient(#244642 0 3px,#3e625b 4px 5px)}nav,.row,form,.controls{display:flex;align-items:center;gap:7px}nav{overflow:auto;margin:14px 0}button,input,select{font:inherit;border:1px solid #c8cec1;border-radius:10px;padding:9px 12px;background:#fffdf8;color:inherit}button{cursor:pointer}button[aria-current=true],.primary{background:#175950;color:white;border-color:#175950}input{min-width:0;flex:1}button:disabled{opacity:.45}section.list{background:#fffdf8;border-radius:14px;padding:0 10px}.track{display:flex;align-items:center;gap:5px;border-bottom:1px solid #e2e4d9;padding:5px 0}.track:last-child{border:0}.track button{border:0;background:transparent}.song{flex:1;text-align:left;min-width:0}.song b,small{display:block;overflow-wrap:anywhere}small,#status{font-size:13px;color:#516b63}footer{position:fixed;bottom:0;width:100%;background:#173e38;color:#fff;padding:12px 15px;box-shadow:0 -3px 15px #1232}footer small{color:#c9e0cd}footer button,footer select{background:#28564e;color:white;border:0}.controls{justify-content:space-between}.controls button,.controls select{padding:8px}.now{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#seek{width:100%;accent-color:#eeae87}details{margin:16px 0}summary{cursor:pointer}#status{min-height:1.5em}#tools{flex-wrap:wrap}button:focus-visible{outline:3px solid #ef946b}
+</style></head><body><main><header><div class="disc"></div><h1>潮声音乐</h1></header><form id="search"><input id="query" placeholder="搜索歌名、歌手或风格" maxlength="200" aria-label="搜索歌名或歌手" required><button class="primary">搜索</button></form><nav id="tabs"></nav><div id="tools" class="row"></div><h2 id="heading"></h2><p id="status" role="status"></p><section id="list" class="list"></section><button id="more" hidden>更多结果</button><details><summary>添加音频直链</summary><form id="link"><input id="address" type="url" placeholder="https://… 音频地址" required><button>添加</button></form></details><details><summary>歌曲信息与许可</summary><p id="credit">播放歌曲后显示来源。</p></details></main><footer><div><b id="now" class="now">尚未播放</b><small id="artist"></small><input type="range" id="seek" min="0" max="1000" value="0" aria-label="播放进度" disabled><div class="controls"><button id="prev" aria-label="上一首">上一首</button><button id="toggle">播放</button><button id="next">下一首</button><select id="mode" aria-label="播放模式"><option>顺序</option><option>单曲</option><option>随机</option></select></div><small id="time"></small></div></footer><audio id="audio" preload="none"></audio><script>
+'use strict';
+const $=id=>document.getElementById(id),audio=$('audio');
+const tabs=['发现','搜索','收藏','本地','队列'];
+const featured=[
+ {title:'潮汐序曲',artist:'潮声 · 离线器乐',url:'https://tideline.invalid/sample.wav',credit:'潮声音乐原创合成器短曲'},
+ {title:'Groove Salad Classic',artist:'SomaFM · 氛围电台',url:'https://ice2.somafm.com/gsclassic-128-mp3',live:true},
+ {title:'Groove Salad',artist:'SomaFM · 电子电台',url:'https://ice2.somafm.com/groovesalad-128-mp3',live:true}
+];
+function read(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{msg('存储空间不足，当前更改仅在本次打开有效。')}}
+let fav=read('favorites',[]),local=read('library',[]),queue=read('queue',[]),current=null,tab='发现',results=[],term='',page=1,token=0,more=false,busy=false,problem='',timer=0,playId=0;
+function msg(s){$('status').textContent=s}
+function btn(s,fn,label){let b=document.createElement('button');b.textContent=s;b.onclick=fn;if(label)b.setAttribute('aria-label',label);return b}
+function unique(list,t){if(!list.some(x=>x.url===t.url))list.push(t)}
+function matches(t,q){return (t.title+' '+t.artist).toLowerCase().includes(q.toLowerCase())}
+function show(which){tab=which;draw()}
+function draw(){
+ $('tabs').replaceChildren(...tabs.map(t=>{let b=btn(t,()=>show(t));b.setAttribute('aria-current',String(t===tab));return b}));
+ $('heading').textContent=tab==='发现'?'今日收听':tab==='搜索'?(term?'“'+term+'”':'搜索歌曲'):tab;
+ let items=tab==='发现'?featured:tab==='收藏'?fav:tab==='本地'?local:tab==='队列'?queue:results;
+ $('tools').replaceChildren();if(tab==='本地')$('tools').append(btn('从手机选歌',()=>Library.pick()));
+ let note=items.length?items.length+' 项':({'搜索':'输入歌名或歌手查找免费录音。','收藏':'点歌曲旁的空心星加入收藏。','本地':'选择手机里的音频文件，或添加音频直链。','队列':'点歌曲旁的 ＋ 加入播放队列。'}[tab]||'');
+ if(tab==='搜索'&&term){if(busy)note='正在搜索免费曲库…';else if(problem)note=problem;else if(!items.length)note='没有找到录音。可以试试歌手英文名、曲名或风格。'}
+ msg(note);$('list').replaceChildren();
+ for(const t of items){let row=document.createElement('div');row.className='track';let song=btn('',()=>selectTrack(t,items));song.className='song';let title=document.createElement('b'),by=document.createElement('small');title.textContent=t.title;by.textContent=t.artist;song.append(title,by);
+ let star=fav.some(x=>x.url===t.url);row.append(song,btn(star?'★':'☆',()=>{if(star)fav=fav.filter(x=>x.url!==t.url);else unique(fav,t);save('favorites',fav);draw()},star?'取消收藏':'收藏'));
+ if(tab==='队列')row.append(btn('移除',()=>{queue=queue.filter(x=>x.url!==t.url);save('queue',queue);draw()}));else row.append(btn('＋',()=>{unique(queue,t);save('queue',queue);draw();msg('已加入队列')},'加入队列'));$('list').append(row)}
+ $('more').hidden=tab!=='搜索'||!more;$('more').disabled=busy;
+}
+function runSearch(append){
+ if(!append){term=$('query').value.trim();if(!term)return;page=1;results=[];for(const t of [...local,...fav,...featured])if(matches(t,term))unique(results,t);more=false}
+ tab='搜索';busy=true;problem='';let id=++token;draw();Library.search(term,id,page);
+}
+$('search').onsubmit=e=>{e.preventDefault();runSearch(false)};$('more').onclick=()=>{page++;runSearch(true)};
+window.addEventListener('catalog',e=>{let d=e.detail;if(d.request!==token)return;busy=false;if(d.error){problem=d.error;if(page>1)page--}else{more=!!d.more;for(const x of d.items||[]){if(!/^https:\/\//i.test(x.url||''))continue;unique(results,{title:x.title||'未命名录音',artist:x.creator||'未知作者',url:x.url,credit:[x.creator,x.license,x.license_version,x.foreign_landing_url,x.license_url].filter(Boolean).join(' · ')})}}draw()});
+window.addEventListener('imported',e=>{unique(local,e.detail);save('library',local);show('本地')});window.addEventListener('notice',e=>msg(e.detail.text));
+$('link').onsubmit=e=>{e.preventDefault();let url;try{url=new URL($('address').value);if(url.protocol!=='https:'||url.username||url.password)throw Error()}catch{msg('请输入 HTTPS 音频直链');return}unique(local,{url:url.href,title:url.pathname.split('/').pop()||url.hostname,artist:url.hostname});save('library',local);$('address').value='';show('本地')};
+function selectTrack(t,items){if(tab!=='队列'){queue=[...items];save('queue',queue)}play(t)}
+function play(t){if(!t)return;current=t;let id=++playId;audio.src=t.url;$('now').textContent=t.title;$('artist').textContent=t.artist;$('credit').textContent=t.credit||t.artist;$('seek').value=0;$('seek').disabled=true;$('time').textContent='载入中…';audio.play().catch(()=>{if(id===playId)$('time').textContent='播放失败，请检查网络或音频格式，再点播放重试。'});}
+function forward(delta,ended=false){if(!queue.length){if(!current)play(featured[0]);return}let i=current?queue.findIndex(x=>x.url===current.url):-1;let n=queue.length;if(ended&&$('mode').value==='单曲'&&current)return play(current);if($('mode').value==='随机'&&n>1&&i>=0)i=(i+1+Math.floor(Math.random()*(n-1)))%n;else i=(i+delta+n)%n;play(queue[i])}
+$('next').onclick=()=>forward(1);$('prev').onclick=()=>forward(-1);$('toggle').onclick=()=>{if(!current)return play(queue[0]||featured[0]);if(audio.paused){if(audio.error)return play(current);audio.play().catch(()=>msg('播放失败，请重试。'))}else audio.pause()};
+audio.onended=()=>forward(1,true);audio.onplay=()=>$('toggle').textContent='暂停';audio.onpause=()=>$('toggle').textContent='播放';audio.onerror=()=>$('time').textContent='音源暂不可用，请重试或选择其他录音。';
+function stamp(t){return Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')}
+audio.ontimeupdate=()=>{if(!current||audio.error)return;let d=audio.duration,t=audio.currentTime;$('seek').disabled=!(isFinite(d)&&d>0);if(!$('seek').disabled)$('seek').value=1000*t/d;$('time').textContent=stamp(t)+(current.live?' · 直播':isFinite(d)?' / '+stamp(d):'')};$('seek').onchange=()=>{if(isFinite(audio.duration))audio.currentTime=audio.duration*Number($('seek').value)/1000};
+$('mode').value=read('mode','顺序');$('mode').onchange=()=>save('mode',$('mode').value);
+draw();
+</script></body></html>
